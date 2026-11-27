@@ -2,6 +2,8 @@
 
 A private, single-profile app for iOS and Android. A fresh installation starts with an empty opportunity tracker and empty search criteria. Opportunities, application stages and notes work offline.
 
+In **Add opportunity**, paste a public job URL and choose **Fill from job link**. The phone reads the posting directly and fills blank title, company and notes fields when the page supplies them. Review the fields before saving.
+
 ## Storage and access
 
 The app opens a SQLCipher database on the phone using a random installation key. PIN setup creates one local profile. A PIN of 6 to 12 digits unlocks the profile, and repeated failed attempts trigger a delay. The optional biometric unlock stores a second copy of the database key in a biometric-protected Keychain or Keystore entry. If biometrics change, use the PIN.
