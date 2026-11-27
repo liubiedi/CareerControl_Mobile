@@ -1,0 +1,8 @@
+{
+  "build": {
+    "private-preview": {
+      "distribution": "internal",
+      "android": { "buildType": "apk" }
+    }
+  }
+}

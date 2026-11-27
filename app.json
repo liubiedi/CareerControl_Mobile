@@ -1,0 +1,23 @@
+{
+  "expo": {
+    "name": "Career Control",
+    "slug": "career-control-mobile",
+    "version": "0.1.0",
+    "orientation": "portrait",
+    "icon": "./assets/icon.png",
+    "ios": {
+      "bundleIdentifier": "com.careercontrol.mobile"
+    },
+    "android": {
+      "package": "com.careercontrol.mobile",
+      "allowBackup": false
+    },
+    "plugins": [
+      ["expo-sqlite", { "useSQLCipher": true }],
+      ["expo-secure-store", {
+        "configureAndroidBackup": true,
+        "faceIDPermission": "Allow Career Control to unlock your private workspace with Face ID."
+      }]
+    ]
+  }
+}
