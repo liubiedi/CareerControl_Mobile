@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { careerWorkflow } from './workflow.ts';
 
 export const stages = ['saved', 'applied', 'interview', 'offer', 'closed'] as const;
 export const stageLabels = {
@@ -46,6 +47,7 @@ export const archiveSchema = z.object({
 export const backupSchema = z.object({
   criteria: searchCriteria,
   opportunities: z.array(opportunityRecord),
+  career: careerWorkflow.optional(),
 }).strict().refine(value =>
   new Set(value.opportunities.map(record => record.id)).size === value.opportunities.length,
   'The backup contains duplicate opportunity IDs.',

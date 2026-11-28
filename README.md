@@ -1,8 +1,17 @@
 # Career Control Mobile
 
-A private, single-profile app for iOS and Android. A fresh installation starts with an empty opportunity tracker and empty search criteria. Opportunities, application stages and notes work offline.
+A private, single-profile app for iOS and Android. A fresh installation starts by asking for the user's own job conditions. Opportunities, application stages and notes work offline.
 
 In **Add opportunity**, paste a public job URL and choose **Fill from job link**. The phone reads the posting directly and fills blank title, company and notes fields when the page supplies them. Review the fields before saving.
+
+## Job search workflow
+
+1. In **Job search**, save your target roles and work locations. Add any limits on hours, travel, compensation or working arrangements.
+2. Choose a PDF, DOCX or TXT CV, or paste the text. Tapping **Send CV and generate master CV** sends that source directly to the selected provider using your API key. OpenAI supports PDF and DOCX. Text works with OpenAI or DeepSeek.
+3. Check the generated master CV, expertise, experience and open questions. Edit the record and approve it to save it in the encrypted on-device database.
+4. Tap **Search matched jobs** to run OpenAI web search with your job conditions, skills and experience highlights. Open the sourced listings and save selected matches to Opportunities.
+
+A live search requires an OpenAI API key with access to web search and may incur provider charges. The master CV and original source file are excluded from the job-search request. Existing saved opportunities remain available during setup.
 
 ## Storage and access
 
@@ -20,7 +29,7 @@ In **Settings**, enter an OpenAI or DeepSeek API key from your own provider acco
 
 In **Settings → Encrypted backups**, choose **Export backup** and set a separate passphrase of at least 12 characters. Save the resulting `.ccbackup` file with the phone’s share sheet. Destinations depend on the apps installed and may include Google Drive, Files, or other storage providers.
 
-Backups include opportunities and search criteria. They use a random salt, scrypt and AES-256-GCM. API keys, PIN and biometric credentials are excluded. To restore, set up the local PIN, choose the file and enter its passphrase. Confirming restore replaces the current opportunities and criteria in a single database transaction. Keep the passphrase separately. There is no recovery service.
+Backups include opportunities, job conditions, the master CV and structured career record. They use a random salt, scrypt and AES-256-GCM. API keys, PIN and biometric credentials are excluded. To restore, set up the local PIN, choose the file and enter its passphrase. Confirming restore replaces the current opportunities and career setup in a single database transaction. Older backup files remain supported. Keep the passphrase separately. There is no recovery service.
 
 ## Development
 

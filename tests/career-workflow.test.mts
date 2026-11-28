@@ -1,0 +1,80 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { generateMasterCv, searchMatchedJobs } from '../src/career-ai.ts';
+import { backupSchema } from '../src/records.ts';
+import { jobConditions, listingKey, type MasterProfile } from '../src/workflow.ts';
+
+const signal = new AbortController().signal;
+const key = { key: 'fixture-key', model: '' };
+const profile: MasterProfile = {
+  masterCv: 'Private CV, candidate@example.com',
+  expertise: [{ skill: 'Workflow automation', evidence: 'Designed a purchase workflow.' }],
+  experience: [{ role: 'Delivery lead', employer: 'Example', period: '2020–2025', highlights: ['Led a rollout.'] }],
+  questions: ['Confirm rollout date.'],
+};
+const conditions = jobConditions.parse({
+  roles: 'Delivery lead', location: 'Singapore', arrangement: 'Hybrid', weeklyHours: 45,
+  travelWeeks: 4, currency: 'sgd', minimumTotal: 150000, minimumCash: null, boundaries: 'Protect weekends',
+});
+const primaryUrl = 'https://employer.example/jobs?posting=123';
+const match = {
+  title: 'Delivery lead', company: 'Employer', location: 'Singapore', url: primaryUrl,
+  fit: 'Matches the rollout experience.', gaps: ['Salary is unlisted.'],
+};
+const responseItem = (value: object) => ({ type: 'message', content: [{ type: 'output_text', text: JSON.stringify(value) }] });
+
+test('conditions require roles and location, and pay amounts require currency', () => {
+  assert.equal(conditions.currency, 'SGD');
+  assert.equal(jobConditions.safeParse({ ...conditions, location: '' }).success, false);
+  assert.equal(jobConditions.safeParse({ ...conditions, currency: '' }).success, false);
+});
+
+test('master CV generation sends the selected source to the chosen AI endpoint', async () => {
+  const cv = { filename: 'cv.pdf', fileData: 'data:application/pdf;base64,fixture' };
+  assert.deepEqual(await generateMasterCv('openai', key, cv, async (url, request) => {
+    assert.equal(url, 'https://api.openai.com/v1/responses');
+    const body = JSON.parse(request.body as string);
+    assert.equal(body.store, false);
+    assert.ok(body.input[0].content.some((part: { file_data?: string }) => part.file_data === cv.fileData));
+    return Response.json({ output: [responseItem(profile)] });
+  }, signal), profile);
+  assert.deepEqual(await generateMasterCv('deepseek', key, { text: 'Source CV' }, async (url, request) => {
+    assert.equal(url, 'https://api.deepseek.com/chat/completions');
+    assert.equal(JSON.parse(request.body as string).messages[1].content, 'Source CV');
+    return Response.json({ choices: [{ message: { content: JSON.stringify(profile) } }] });
+  }, signal), profile);
+  await assert.rejects(() => generateMasterCv('deepseek', key, cv, async () =>
+    assert.fail('The document belongs with the supported provider.'), signal), /Use OpenAI for PDF and DOCX/);
+});
+
+test('live search sends conditions and relevant experience and filters unsourced matches', async () => {
+  const results = await searchMatchedJobs(key, conditions, profile, async (url, request) => {
+    assert.equal(url, 'https://api.openai.com/v1/responses');
+    const body = JSON.parse(request.body as string);
+    assert.equal(body.tools[0].type, 'web_search');
+    assert.equal(body.store, false);
+    const input = JSON.parse(body.input);
+    assert.deepEqual(input.conditions, conditions);
+    assert.deepEqual(input.career.experience, [{ role: 'Delivery lead', highlights: ['Led a rollout.'] }]);
+    assert.doesNotMatch(body.input, /candidate@example\.com/);
+    return Response.json({ output: [
+      { type: 'web_search_call', status: 'completed', action: { sources: [{ url: primaryUrl + '&utm_source=search' }] } },
+      responseItem({ matches: [match, { ...match, url: 'https://employer.example/jobs?posting=456' }, match] }),
+    ] });
+  }, signal);
+  assert.deepEqual(results, [match]);
+  assert.notEqual(listingKey(primaryUrl), listingKey('https://employer.example/jobs?posting=456'));
+});
+
+test('job matches require a completed web search', async () => {
+  await assert.rejects(() => searchMatchedJobs(key, conditions, profile,
+    async () => Response.json({ output: [responseItem({ matches: [match] })] }), signal),
+  /did not complete a live web search/);
+});
+
+test('protected backups include career setup and continue accepting old backups', () => {
+  const oldBackup = { criteria: 'Old preferences', opportunities: [] };
+  assert.deepEqual(backupSchema.parse(oldBackup), oldBackup);
+  const backup = { ...oldBackup, career: { conditions, master: profile } };
+  assert.deepEqual(backupSchema.parse(backup), backup);
+});
