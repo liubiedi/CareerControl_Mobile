@@ -1,9 +1,10 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState, type ComponentRef } from 'react';
 import {
   ActivityIndicator, Alert, AppState, Image, Pressable, ScrollView, StatusBar, StyleSheet, Text, View,
 } from 'react-native';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import Adviser from './Adviser';
+import CareerSearch from './CareerSearch';
 import Opportunities from './Opportunities';
 import Settings from './Settings';
 import { Button, ErrorNote, Field, Panel, colors, messageFrom, styles } from './ui';
@@ -127,7 +128,7 @@ function CareerControl() {
     if (!vault) return;
     Alert.alert(
       'Erase this installation?',
-      'This removes all opportunities, criteria, your PIN and API keys from this phone. Backups you exported are kept.',
+      'This removes all opportunities, job conditions, your master CV, PIN and API keys from this phone. Backups you exported are kept.',
       [
         { text: 'Cancel', style: 'cancel' },
         { text: 'Erase workspace', style: 'destructive', onPress: () => {
@@ -206,7 +207,7 @@ function CareerControl() {
   );
 }
 
-const tabs = ['Opportunities', 'AI adviser', 'Settings'] as const;
+const tabs = ['Job search', 'Opportunities', 'AI adviser', 'Settings'] as const;
 
 function Unlocked({ vault, session, lock, reset, biometrics, refreshBiometrics }: {
   vault: Vault;
@@ -216,13 +217,18 @@ function Unlocked({ vault, session, lock, reset, biometrics, refreshBiometrics }
   biometrics: boolean;
   refreshBiometrics: () => Promise<void>;
 }) {
-  const [tab, setTab] = useState<(typeof tabs)[number]>('Opportunities');
+  const [tab, setTab] = useState<(typeof tabs)[number]>('Job search');
   const [prompt, setPrompt] = useState('');
+  const scroll = useRef<ComponentRef<typeof ScrollView>>(null);
 
   return (
     <>
       <Header lock={lock} />
-      <ScrollView key={tab} automaticallyAdjustKeyboardInsets style={local.app} contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
+      <ScrollView ref={scroll} key={tab} automaticallyAdjustKeyboardInsets style={local.app} contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
+        {tab === 'Job search' && (
+          <CareerSearch workspace={session.workspace} vault={vault} openSettings={() => setTab('Settings')}
+            scrollToTop={() => scroll.current?.scrollTo({ y: 0, animated: false })} />
+        )}
         {tab === 'Opportunities' && (
           <Opportunities workspace={session.workspace} ask={opportunity => {
             setPrompt(`What questions should I ask the hiring manager about the ${opportunity.title} role at ${opportunity.company}?`);
@@ -275,6 +281,6 @@ const local = StyleSheet.create({
     gap: 6, paddingHorizontal: 10, paddingVertical: 7 },
   tab: { flex: 1, justifyContent: 'center', alignItems: 'center', minHeight: 48, paddingHorizontal: 3, borderRadius: 8 },
   tabSelected: { backgroundColor: colors.mint },
-  tabText: { color: colors.ink, fontSize: 14, fontWeight: '600', textAlign: 'center' },
+  tabText: { color: colors.ink, fontSize: 13, fontWeight: '600', textAlign: 'center' },
   cover: { position: 'absolute', top: 0, right: 0, bottom: 0, left: 0, backgroundColor: colors.background },
 });

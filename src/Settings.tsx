@@ -15,17 +15,9 @@ export default function Settings({ vault, session, biometrics, refreshBiometrics
   refreshBiometrics: () => Promise<void>;
   reset: () => void;
 }) {
-  const [criteria, setCriteria] = useState('');
-  const [loaded, setLoaded] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const [busy, setBusy] = useState(false);
-
-  function loadCriteria() {
-    session.workspace.criteria().then(value => { setCriteria(value); setLoaded(true); })
-      .catch(error => setError(messageFrom(error)));
-  }
-  useEffect(loadCriteria, [session]);
 
   async function run(action: () => Promise<void>, confirmation: string) {
     setError('');
@@ -45,21 +37,10 @@ export default function Settings({ vault, session, biometrics, refreshBiometrics
     <>
       <View style={styles.hero}>
         <Text accessibilityRole="header" style={styles.heading}>Settings</Text>
-        <Text style={styles.body}>Manage your search criteria, AI keys and local workspace.</Text>
+        <Text style={styles.body}>Manage your AI keys, backups and app lock.</Text>
       </View>
-      <Panel>
-        <Text accessibilityRole="header" style={styles.title}>Search criteria</Text>
-        <Field label="Role preferences and boundaries" value={criteria} onChangeText={setCriteria}
-          maxLength={8000} multiline editable={loaded && !busy}
-          placeholder="Your preferred roles, locations and working hours" />
-        <Button label="Save criteria" disabled={!loaded || busy} onPress={() =>
-          run(() => session.workspace.saveCriteria(criteria), 'Search criteria saved.')
-        } />
-      </Panel>
-      <ErrorNote message={error} />
-      {notice && <Text accessibilityRole="status" style={styles.body}>{notice}</Text>}
       {providerIds.map(id => <ProviderSettings key={id} id={id} vault={vault} />)}
-      <BackupSettings session={session} afterRestore={loadCriteria} />
+      <BackupSettings session={session} />
       <Panel>
         <Text accessibilityRole="header" style={styles.title}>App lock</Text>
         <Text style={styles.body}>Your PIN unlocks this installation. You can also enable biometrics on this phone.</Text>
@@ -68,6 +49,8 @@ export default function Settings({ vault, session, biometrics, refreshBiometrics
             await vault.setBiometrics(!biometrics, session);
             await refreshBiometrics();
           }, biometrics ? 'Biometric unlock turned off.' : 'Biometric unlock enabled.')} />
+        <ErrorNote message={error} />
+        {notice && <Text accessibilityRole="status" style={styles.body}>{notice}</Text>}
         <Button label="Erase local workspace" tone="danger" disabled={busy} onPress={reset} />
       </Panel>
     </>
@@ -129,7 +112,7 @@ function ProviderSettings({ id, vault }: { id: ProviderId; vault: Vault }) {
   );
 }
 
-function BackupSettings({ session, afterRestore }: { session: Session; afterRestore: () => void }) {
+function BackupSettings({ session }: { session: Session }) {
   const [mode, setMode] = useState<'export' | 'restore'>();
   const [selection, setSelection] = useState<{ file: File; name: string }>();
   const active = useRef(true);
@@ -195,7 +178,7 @@ function BackupSettings({ session, afterRestore }: { session: Session; afterRest
     if (!active.current) return;
     Alert.alert(
       'Replace this workspace?',
-      `This will replace your current opportunities and criteria with ${backup.opportunities.length} opportunities and the criteria in this backup.`,
+      `This will replace your current opportunities and career setup with the contents of this backup, including ${backup.opportunities.length} opportunities.`,
       [
         { text: 'Cancel', style: 'cancel' },
         { text: 'Replace', style: 'destructive', onPress: () => {
@@ -203,7 +186,6 @@ function BackupSettings({ session, afterRestore }: { session: Session; afterRest
           run(async () => {
             await session.workspace.restore(backup);
             if (!active.current) return;
-            afterRestore();
             changeMode();
             setNotice('Backup restored.');
           });
@@ -216,7 +198,7 @@ function BackupSettings({ session, afterRestore }: { session: Session; afterRest
   return (
     <Panel>
       <Text accessibilityRole="header" style={styles.title}>Encrypted backups</Text>
-      <Text style={styles.body}>Save a password-protected file to Google Drive, Files or another app you choose. The file includes opportunities and criteria. API keys and your app PIN stay on this phone.</Text>
+      <Text style={styles.body}>Save a password-protected file to Google Drive, Files or another app you choose. The file includes opportunities, job conditions and your master CV and career record. API keys and your app PIN stay on this phone.</Text>
       {!mode ? (
         <View style={styles.row}>
           <Button label="Export backup" tone="secondary" onPress={() => changeMode('export')} />

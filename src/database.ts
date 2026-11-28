@@ -1,8 +1,10 @@
 import { openDatabaseAsync, type SQLiteDatabase } from 'expo-sqlite';
 import { randomUUID } from 'expo-crypto';
 import {
-  opportunityFields, searchCriteria, type Backup, type Opportunity, type OpportunityFields,
+  opportunityFields, type Backup, type Opportunity, type OpportunityFields,
 } from './records';
+
+import { careerWorkflow, jobConditions, listingKey, masterProfile, type CareerWorkflow, type JobConditions, type JobMatch, type MasterProfile } from './workflow';
 
 const filename = 'career.db';
 
@@ -74,14 +76,44 @@ export class Workspace {
     return this.run(() => this.readCriteria());
   }
 
-  async saveCriteria(criteria: string) {
-    await this.run(() => writeCriteria(this.db, searchCriteria.parse(criteria)));
+  career() {
+    return this.run(() => this.readCareer());
+  }
+
+  saveConditions(conditions: JobConditions) {
+    return this.run(async () => {
+      const current = await this.readCareer();
+      await writeSetting(this.db, 'career', JSON.stringify({ ...current, conditions: jobConditions.parse(conditions) }));
+    });
+  }
+
+  saveMaster(master: MasterProfile) {
+    return this.run(async () => {
+      const current = await this.readCareer();
+      if (!current.conditions) throw new Error('Save your job conditions first.');
+      await writeSetting(this.db, 'career', JSON.stringify({ ...current, master: masterProfile.parse(master) }));
+    });
+  }
+
+  saveMatch(match: JobMatch) {
+    return this.run(async () => {
+      const links = await this.db.getAllAsync<{ link: string }>("SELECT link FROM opportunities WHERE link <> ''");
+      const key = listingKey(match.url);
+      if (links.some(({ link }) => listingKey(link) === key)) return false;
+      const fields = opportunityFields.parse({
+        title: match.title, company: match.company, stage: 'saved', link: match.url,
+        notes: [match.location, match.fit, ...match.gaps.map(gap => 'Verify: ' + gap)].filter(Boolean).join('\n\n'),
+      });
+      await writeOpportunity(this.db, { ...fields, id: randomUUID(), updatedAt: new Date().toISOString() });
+      return true;
+    });
   }
 
   snapshot() {
     return this.run(async () => ({
       opportunities: await this.db.getAllAsync<Opportunity>('SELECT * FROM opportunities ORDER BY updatedAt DESC, id'),
       criteria: await this.readCriteria(),
+      career: await this.readCareer(),
     }));
   }
 
@@ -89,8 +121,15 @@ export class Workspace {
     return this.run(() => this.db.withTransactionAsync(async () => {
       await this.db.runAsync('DELETE FROM opportunities');
       for (const row of backup.opportunities) await writeOpportunity(this.db, row);
-      await writeCriteria(this.db, backup.criteria);
+      await writeSetting(this.db, 'criteria', backup.criteria);
+      if (backup.career) await writeSetting(this.db, 'career', JSON.stringify(backup.career));
+      else await this.db.runAsync('DELETE FROM settings WHERE id = ?', 'career');
     }));
+  }
+
+  private async readCareer(): Promise<CareerWorkflow> {
+    const row = await this.db.getFirstAsync<{ value: string }>('SELECT value FROM settings WHERE id = ?', 'career');
+    return row ? careerWorkflow.parse(JSON.parse(row.value)) : {};
   }
 
   private async readCriteria() {
@@ -109,9 +148,9 @@ function writeOpportunity(db: SQLiteDatabase, row: Opportunity) {
   );
 }
 
-function writeCriteria(db: SQLiteDatabase, criteria: string) {
+function writeSetting(db: SQLiteDatabase, key: string, value: string) {
   return db.runAsync(
     'INSERT INTO settings(id, value) VALUES (?, ?) ON CONFLICT(id) DO UPDATE SET value=excluded.value',
-    'criteria', criteria,
+    key, value,
   );
 }
