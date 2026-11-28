@@ -24,6 +24,8 @@ const biometricOptions = {
 
 export const providerIds = ['openai', 'deepseek'] as const;
 export type ProviderId = typeof providerIds[number];
+export const credentialIds = [...providerIds, 'tavily'] as const;
+export type CredentialId = typeof credentialIds[number];
 export type ProviderCredential = { key: string; model: string };
 
 type VaultRecord = {
@@ -114,12 +116,12 @@ export class Vault {
     await this.write({ ...record, biometrics: enabled });
   }
 
-  async credential(id: ProviderId): Promise<ProviderCredential | null> {
+  async credential(id: CredentialId): Promise<ProviderCredential | null> {
     const raw = await SecureStore.getItemAsync('career-api-' + id, secretOptions);
     return raw ? JSON.parse(raw) : null;
   }
 
-  async saveCredential(id: ProviderId, credential: ProviderCredential | null) {
+  async saveCredential(id: CredentialId, credential: ProviderCredential | null) {
     const slot = 'career-api-' + id;
     if (credential) await SecureStore.setItemAsync(slot, JSON.stringify(credential), secretOptions);
     else await SecureStore.deleteItemAsync(slot, secretOptions);
@@ -131,7 +133,7 @@ export class Vault {
     await native.clear();
     await SecureStore.deleteItemAsync(vaultSlot, secretOptions);
     await SecureStore.deleteItemAsync(biometricSlot, biometricOptions);
-    for (const provider of providerIds) await this.saveCredential(provider, null);
+    for (const provider of credentialIds) await this.saveCredential(provider, null);
   }
 
   private async open(record: VaultRecord, key: string) {

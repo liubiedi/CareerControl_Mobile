@@ -6,7 +6,7 @@ import { Alert, Text, View } from 'react-native';
 import { providers } from './ai';
 import { createBackupFile, readBackupFile } from './backup';
 import { Button, ErrorNote, Field, Panel, messageFrom, styles } from './ui';
-import { providerIds, type ProviderId, type Session, type Vault } from './vault';
+import { credentialIds, type CredentialId, type Session, type Vault } from './vault';
 
 export default function Settings({ vault, session, biometrics, refreshBiometrics, reset }: {
   vault: Vault;
@@ -39,7 +39,7 @@ export default function Settings({ vault, session, biometrics, refreshBiometrics
         <Text accessibilityRole="header" style={styles.heading}>Settings</Text>
         <Text style={styles.body}>Manage your AI keys, backups and app lock.</Text>
       </View>
-      {providerIds.map(id => <ProviderSettings key={id} id={id} vault={vault} />)}
+      {credentialIds.map(id => <ProviderSettings key={id} id={id} vault={vault} />)}
       <BackupSettings session={session} />
       <Panel>
         <Text accessibilityRole="header" style={styles.title}>App lock</Text>
@@ -57,8 +57,9 @@ export default function Settings({ vault, session, biometrics, refreshBiometrics
   );
 }
 
-function ProviderSettings({ id, vault }: { id: ProviderId; vault: Vault }) {
-  const provider = providers[id];
+function ProviderSettings({ id, vault }: { id: CredentialId; vault: Vault }) {
+  const provider = id === 'tavily' ? { name: 'Tavily web search' } : providers[id];
+  const defaultModel = 'defaultModel' in provider ? provider.defaultModel : undefined;
   const [key, setKey] = useState('');
   const [model, setModel] = useState('');
   const [saved, setSaved] = useState<boolean>();
@@ -102,8 +103,10 @@ function ProviderSettings({ id, vault }: { id: ProviderId; vault: Vault }) {
       <Field label={`${provider.name} API key`} secureTextEntry autoCapitalize="none" autoCorrect={false}
         autoComplete="off" maxLength={512} value={key} onChangeText={setKey}
         placeholder={saved ? 'Enter a new key to replace the saved key' : undefined} editable={!busy} />
-      <Field label="Model (optional)" value={model} onChangeText={setModel}
-        autoCapitalize="none" autoCorrect={false} placeholder={provider.defaultModel} maxLength={100} editable={!busy} />
+      {defaultModel !== undefined
+        ? <Field label="Model (optional)" value={model} onChangeText={setModel}
+            autoCapitalize="none" autoCorrect={false} placeholder={defaultModel} maxLength={100} editable={!busy} />
+        : <Text style={styles.small}>Use Tavily to find public job listings for OpenAI or DeepSeek.</Text>}
       <ErrorNote message={error} />
       <Button label={busy ? 'Working…' : 'Save provider'} disabled={busy || (!saved && !key.trim())}
         tone="secondary" onPress={() => update(false)} />

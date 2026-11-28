@@ -33,7 +33,7 @@ export const careerWorkflow = z.object({
   master: masterProfile.optional(),
 }).strict();
 
-const listingUrl = z.url().max(1500).refine(value => {
+export const listingUrl = z.url().max(1500).refine(value => {
   const url = new URL(value);
   return url.protocol === 'https:' && !url.username && !url.password;
 });
