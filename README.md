@@ -2,6 +2,8 @@
 
 A private, single-profile app for iOS and Android. A fresh installation starts by asking for the user's own job conditions. Opportunities, application stages and notes work offline.
 
+[Open the step-by-step user manual](docs/user-manual.md).
+
 In **Add opportunity**, paste a public job URL and choose **Fill from job link**. The phone reads the posting directly and fills blank title, company and notes fields when the page supplies them. Review the fields before saving.
 
 ## Job search workflow
