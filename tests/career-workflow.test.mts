@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { generateMasterCv, searchMatchedJobs, searchWithTavily } from '../src/career-ai.ts';
+import { careerContext, generateMasterCv, runJobSearch } from '../src/career-ai.ts';
 import { backupSchema } from '../src/records.ts';
 import { jobConditions, listingKey, type MasterProfile } from '../src/workflow.ts';
 
@@ -48,7 +48,7 @@ test('master CV generation sends the selected source to the chosen AI endpoint',
 });
 
 test('live search sends conditions and relevant experience and filters unsourced matches', async () => {
-  const results = await searchMatchedJobs(key, conditions, profile, async (url, request) => {
+  const results = await runJobSearch({ provider: 'openai', model: key, searchKey: null, conditions, profile: careerContext(profile) }, async (url, request) => {
     assert.equal(url, 'https://api.openai.com/v1/responses');
     const body = JSON.parse(request.body as string);
     assert.equal(body.tools[0].type, 'web_search');
@@ -67,7 +67,7 @@ test('live search sends conditions and relevant experience and filters unsourced
 });
 
 test('job matches require a completed web search', async () => {
-  await assert.rejects(() => searchMatchedJobs(key, conditions, profile,
+  await assert.rejects(() => runJobSearch({ provider: 'openai', model: key, searchKey: null, conditions, profile: careerContext(profile) },
     async () => Response.json({ output: [responseItem({ matches: [match] })] }), signal),
   /did not complete a live web search/);
 });
@@ -85,7 +85,7 @@ test('Tavily searches for both models while receiving only role and location', a
   const other = { ...match, url: 'https://employer.example/jobs?posting=456' };
   for (const provider of ['openai', 'deepseek'] as const) {
     let calls = 0;
-    const matches = await searchWithTavily(provider, key, 'fixture-search-key', conditions, profile, async (url, request) => {
+    const matches = await runJobSearch({ provider, model: key, searchKey: 'fixture-search-key', conditions, profile: careerContext(profile) }, async (url, request) => {
       const headers = new Headers(request.headers);
       const body = JSON.parse(request.body as string);
       assert.equal(request.signal, signal);
@@ -115,7 +115,7 @@ test('Tavily searches for both models while receiving only role and location', a
 
 test('an empty Tavily result skips model ranking', async () => {
   let calls = 0;
-  const result = await searchWithTavily('deepseek', key, 'fixture-search-key', conditions, profile, async () => {
+  const result = await runJobSearch({ provider: 'deepseek', model: key, searchKey: 'fixture-search-key', conditions, profile: careerContext(profile) }, async () => {
     calls++;
     return Response.json({ results: [{ title: 'Invalid link', url: 'http://example.org/job' }] });
   }, signal);
@@ -125,7 +125,7 @@ test('an empty Tavily result skips model ranking', async () => {
 
 test('Tavily key errors are reported without model calls', async () => {
   let calls = 0;
-  await assert.rejects(() => searchWithTavily('deepseek', key, 'fixture-search-key', conditions, profile, async () => {
+  await assert.rejects(() => runJobSearch({ provider: 'deepseek', model: key, searchKey: 'fixture-search-key', conditions, profile: careerContext(profile) }, async () => {
     calls++;
     return new Response(null, { status: 401 });
   }, signal), /Tavily rejected the API key/);

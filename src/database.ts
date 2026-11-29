@@ -1,10 +1,16 @@
 import { openDatabaseAsync, type SQLiteDatabase } from 'expo-sqlite';
 import { randomUUID } from 'expo-crypto';
 import {
+  applicationDraft, applicationIsApproved, applicationPacket, submissionReference,
+  type ApplicationDraft, type ApplicationPacket,
+} from './application';
+import { deleteSchedule, pauseSchedule, updateSchedule } from './schedule-store';
+import { unregisterScheduledSearch } from './schedule-task';
+import {
   opportunityFields, type Backup, type Opportunity, type OpportunityFields,
 } from './records';
 
-import { careerWorkflow, jobConditions, listingKey, masterProfile, type CareerWorkflow, type JobConditions, type JobMatch, type MasterProfile } from './workflow';
+import { careerWorkflow, jobConditions, listingKey, listingUrl, masterProfile, type CareerWorkflow, type JobConditions, type JobMatch, type MasterProfile } from './workflow';
 
 const filename = 'career.db';
 
@@ -69,7 +75,10 @@ export class Workspace {
   }
 
   async remove(id: string) {
-    await this.run(() => this.db.runAsync('DELETE FROM opportunities WHERE id = ?', id));
+    await this.run(() => this.db.withTransactionAsync(async () => {
+      await this.db.runAsync('DELETE FROM opportunities WHERE id = ?', id);
+      await this.db.runAsync('DELETE FROM settings WHERE id = ?', applicationKey(id));
+    }));
   }
 
   async criteria() {
@@ -83,7 +92,11 @@ export class Workspace {
   saveConditions(conditions: JobConditions) {
     return this.run(async () => {
       const current = await this.readCareer();
-      await writeSetting(this.db, 'career', JSON.stringify({ ...current, conditions: jobConditions.parse(conditions) }));
+      const value = jobConditions.parse(conditions);
+      await updateSchedule(async () => {
+        await pauseSchedule();
+        await writeSetting(this.db, 'career', JSON.stringify({ ...current, conditions: value }));
+      });
     });
   }
 
@@ -91,7 +104,11 @@ export class Workspace {
     return this.run(async () => {
       const current = await this.readCareer();
       if (!current.conditions) throw new Error('Save your job conditions first.');
-      await writeSetting(this.db, 'career', JSON.stringify({ ...current, master: masterProfile.parse(master) }));
+      const value = masterProfile.parse(master);
+      await updateSchedule(async () => {
+        await pauseSchedule();
+        await writeSetting(this.db, 'career', JSON.stringify({ ...current, master: value }));
+      });
     });
   }
 
@@ -109,21 +126,104 @@ export class Workspace {
     });
   }
 
+  application(id: string) {
+    return this.run(() => this.readApplication(id));
+  }
+
+  saveApplication(id: string, draft: ApplicationDraft) {
+    return this.run(async () => {
+      const previous = await this.readApplication(id);
+      if (previous?.submission) throw new Error('This application already has a submission record.');
+      const destination = await this.applicationDestination(id);
+      const packet = { ...applicationDraft.parse(draft), revision: randomUUID(), destination };
+      await writeSetting(this.db, applicationKey(id), JSON.stringify(packet));
+      return packet as ApplicationPacket;
+    });
+  }
+
+  approveApplication(id: string, revision: string) {
+    return this.run(async () => {
+      const packet = await this.requireApplication(id, revision);
+      const approved = { ...packet, approvedAt: packet.approvedAt ?? new Date().toISOString() };
+      await writeSetting(this.db, applicationKey(id), JSON.stringify(approved));
+      return approved;
+    });
+  }
+
+  approvedApplication(id: string, revision: string) {
+    return this.run(async () => {
+      const packet = await this.requireApplication(id, revision);
+      if (!applicationIsApproved(packet, revision, await this.applicationDestination(id))) {
+        throw new Error('Approve this packet before sharing it or opening the job page.');
+      }
+      return packet;
+    });
+  }
+
+  recordSubmission(id: string, revision: string, confirmation: string) {
+    return this.run(async () => {
+      const packet = await this.requireApplication(id, revision);
+      if (!packet.approvedAt) throw new Error('Approve the current packet before recording a submission.');
+      if (packet.submission) return packet;
+      const recordedAt = new Date().toISOString();
+      const submitted = { ...packet, submission: { recordedAt, reference: submissionReference.parse(confirmation) } };
+      await this.db.withTransactionAsync(async () => {
+        await writeSetting(this.db, applicationKey(id), JSON.stringify(submitted));
+        await this.db.runAsync(
+          "UPDATE opportunities SET stage = 'applied', updatedAt = ? WHERE id = ? AND stage = 'saved'",
+          recordedAt, id,
+        );
+      });
+      return submitted;
+    });
+  }
+
+  private async requireApplication(id: string, revision: string) {
+    const packet = await this.readApplication(id);
+    if (!packet || packet.revision !== revision || packet.destination !== await this.applicationDestination(id)) {
+      throw new Error('The packet or job link changed. Save and approve the current version.');
+    }
+    return packet;
+  }
+
+  private async applicationDestination(id: string) {
+    const row = await this.db.getFirstAsync<{ link: string }>('SELECT link FROM opportunities WHERE id = ?', id);
+    const link = listingUrl.safeParse(row?.link);
+    if (!link.success) throw new Error('Save a complete HTTPS job link to prepare an application.');
+    return link.data;
+  }
+
+  private async readApplication(id: string) {
+    const row = await this.db.getFirstAsync<{ value: string }>('SELECT value FROM settings WHERE id = ?', applicationKey(id));
+    return row ? applicationPacket.parse(JSON.parse(row.value)) : null;
+  }
+
   snapshot() {
     return this.run(async () => ({
       opportunities: await this.db.getAllAsync<Opportunity>('SELECT * FROM opportunities ORDER BY updatedAt DESC, id'),
       criteria: await this.readCriteria(),
       career: await this.readCareer(),
+      applications: Object.fromEntries((await this.db.getAllAsync<{ id: string; value: string }>(
+        "SELECT id, value FROM settings WHERE id LIKE 'application:%'",
+      )).map(row => [row.id.slice('application:'.length), applicationPacket.parse(JSON.parse(row.value))])),
     }));
   }
 
   restore(backup: Backup) {
-    return this.run(() => this.db.withTransactionAsync(async () => {
-      await this.db.runAsync('DELETE FROM opportunities');
-      for (const row of backup.opportunities) await writeOpportunity(this.db, row);
-      await writeSetting(this.db, 'criteria', backup.criteria);
-      if (backup.career) await writeSetting(this.db, 'career', JSON.stringify(backup.career));
-      else await this.db.runAsync('DELETE FROM settings WHERE id = ?', 'career');
+    return this.run(() => updateSchedule(async () => {
+      await deleteSchedule();
+      await this.db.withTransactionAsync(async () => {
+        await this.db.runAsync('DELETE FROM opportunities');
+        await this.db.runAsync("DELETE FROM settings WHERE id LIKE 'application:%'");
+        for (const row of backup.opportunities) await writeOpportunity(this.db, row);
+        for (const [id, packet] of Object.entries(backup.applications ?? {})) {
+          await writeSetting(this.db, applicationKey(id), JSON.stringify(packet));
+        }
+        await writeSetting(this.db, 'criteria', backup.criteria);
+        if (backup.career) await writeSetting(this.db, 'career', JSON.stringify(backup.career));
+        else await this.db.runAsync('DELETE FROM settings WHERE id = ?', 'career');
+      });
+      await unregisterScheduledSearch().catch(() => {});
     }));
   }
 
@@ -153,4 +253,8 @@ function writeSetting(db: SQLiteDatabase, key: string, value: string) {
     'INSERT INTO settings(id, value) VALUES (?, ?) ON CONFLICT(id) DO UPDATE SET value=excluded.value',
     key, value,
   );
+}
+
+function applicationKey(id: string) {
+  return 'application:' + id;
 }

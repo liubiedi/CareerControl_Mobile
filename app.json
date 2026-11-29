@@ -13,6 +13,8 @@
       "allowBackup": false
     },
     "plugins": [
+      "expo-background-task",
+      "expo-notifications",
       ["expo-sqlite", { "useSQLCipher": true }],
       ["expo-secure-store", {
         "configureAndroidBackup": true,

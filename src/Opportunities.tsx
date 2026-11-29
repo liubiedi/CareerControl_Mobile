@@ -1,6 +1,8 @@
 import { fetch } from 'expo/fetch';
 import { useEffect, useRef, useState } from 'react';
 import { Alert, Linking, Pressable, StyleSheet, Text, View } from 'react-native';
+import JobApplication from './JobApplication';
+import type { Vault } from './vault';
 import type { Workspace } from './database';
 import { fillBlankJobFields, loadJobDetails } from './job-details';
 import { opportunityFields, stageLabels, stages, type Opportunity, type OpportunityFields } from './records';
@@ -8,12 +10,15 @@ import { Button, ErrorNote, Field, Panel, colors, messageFrom, styles } from './
 
 const empty: OpportunityFields = { title: '', company: '', stage: 'saved', link: '', notes: '' };
 
-export default function Opportunities({ workspace, ask }: {
+export default function Opportunities({ workspace, vault, ask, scrollToTop }: {
   workspace: Workspace;
+  vault: Vault;
+  scrollToTop: () => void;
   ask: (opportunity: Opportunity) => void;
 }) {
   const [records, setRecords] = useState<Opportunity[]>();
   const [editing, setEditing] = useState<Opportunity | 'new'>();
+  const [applying, setApplying] = useState<Opportunity>();
   const [query, setQuery] = useState('');
   const [error, setError] = useState('');
 
@@ -23,6 +28,13 @@ export default function Opportunities({ workspace, ask }: {
   }
 
   useEffect(() => { refresh().catch(error => setError(messageFrom(error))); }, [workspace]);
+
+  if (applying) return <JobApplication role={applying} vault={vault} workspace={workspace} close={() => {
+    setApplying(undefined);
+    setEditing(undefined);
+    scrollToTop();
+    void refresh().catch(error => setError(messageFrom(error)));
+  }} />;
 
   if (editing) return (
     <OpportunityEditor
@@ -40,6 +52,7 @@ export default function Opportunities({ workspace, ask }: {
         await refresh().catch(error => setError(messageFrom(error)));
       }}
       ask={ask}
+      apply={role => { setApplying(role); scrollToTop(); }}
     />
   );
 
@@ -96,17 +109,19 @@ export default function Opportunities({ workspace, ask }: {
   );
 }
 
-function OpportunityEditor({ opportunity, save, close, remove, ask }: {
+function OpportunityEditor({ opportunity, save, close, remove, ask, apply }: {
   opportunity?: Opportunity;
   save: (value: OpportunityFields) => Promise<void>;
   close: () => void;
   remove: (id: string) => Promise<void>;
   ask: (opportunity: Opportunity) => void;
+  apply: (opportunity: Opportunity) => void;
 }) {
-  const [value, setValue] = useState<OpportunityFields>(opportunity ? {
+  const original = opportunity ? {
     title: opportunity.title, company: opportunity.company, stage: opportunity.stage,
     notes: opportunity.notes, link: opportunity.link,
-  } : empty);
+  } : empty;
+  const [value, setValue] = useState<OpportunityFields>(original);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [loadingDetails, setLoadingDetails] = useState(false);
@@ -188,6 +203,8 @@ function OpportunityEditor({ opportunity, save, close, remove, ask }: {
       </Panel>
       {opportunity && (
         <Panel>
+          <Button label="Prepare application" disabled={busy || loadingDetails || JSON.stringify(value) !== JSON.stringify(original)}
+            onPress={() => apply(opportunity)} />
           <Button label="Ask AI about this role" tone="secondary" disabled={busy || loadingDetails} onPress={() => ask(opportunity)} />
           {opportunity.link && <Button label="Open saved link" tone="secondary" disabled={busy}
             onPress={() => Linking.openURL(opportunity.link).catch(() => setError('This link could not open.'))} />}

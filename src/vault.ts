@@ -3,6 +3,8 @@ import { requireNativeModule } from 'expo';
 import { randomUUID } from 'expo-crypto';
 import * as SecureStore from 'expo-secure-store';
 import { randomHex, seal, unseal } from './crypto';
+import { deleteSchedule, eraseScheduleKey, pauseSchedule, updateSchedule } from './schedule-store';
+import { unregisterScheduledSearch } from './schedule-task';
 import { openWorkspace, type Workspace } from './database';
 
 const native = requireNativeModule<{
@@ -121,19 +123,31 @@ export class Vault {
     return raw ? JSON.parse(raw) : null;
   }
 
-  async saveCredential(id: CredentialId, credential: ProviderCredential | null) {
-    const slot = 'career-api-' + id;
-    if (credential) await SecureStore.setItemAsync(slot, JSON.stringify(credential), secretOptions);
-    else await SecureStore.deleteItemAsync(slot, secretOptions);
+  saveCredential(id: CredentialId, credential: ProviderCredential | null) {
+    return updateSchedule(async () => {
+      await pauseSchedule();
+      await this.writeCredential(id, credential);
+    });
   }
 
   async reset() {
-    // The marker is an installation-local identity. An iOS Keychain item can
-    // survive an uninstall, so a new installation must erase leftover slots.
-    await native.clear();
-    await SecureStore.deleteItemAsync(vaultSlot, secretOptions);
-    await SecureStore.deleteItemAsync(biometricSlot, biometricOptions);
-    for (const provider of credentialIds) await this.saveCredential(provider, null);
+    // An iOS Keychain item can survive an uninstall. Remove leftover slots
+    // before this installation sets a new identity.
+    await updateSchedule(async () => {
+      await deleteSchedule().catch(() => {});
+      await eraseScheduleKey();
+      await native.clear();
+      await SecureStore.deleteItemAsync(vaultSlot, secretOptions);
+      await SecureStore.deleteItemAsync(biometricSlot, biometricOptions);
+      for (const provider of credentialIds) await this.writeCredential(provider, null);
+    });
+    await unregisterScheduledSearch().catch(() => {});
+  }
+
+  private async writeCredential(id: CredentialId, credential: ProviderCredential | null) {
+    const slot = 'career-api-' + id;
+    if (credential) await SecureStore.setItemAsync(slot, JSON.stringify(credential), secretOptions);
+    else await SecureStore.deleteItemAsync(slot, secretOptions);
   }
 
   private async open(record: VaultRecord, key: string) {

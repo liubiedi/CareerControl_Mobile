@@ -181,7 +181,7 @@ function BackupSettings({ session }: { session: Session }) {
     if (!active.current) return;
     Alert.alert(
       'Replace this workspace?',
-      `This will replace your current opportunities and career setup with the contents of this backup, including ${backup.opportunities.length} opportunities.`,
+      `This will replace your current opportunities and career setup with the contents of this backup, including ${backup.opportunities.length} opportunities. Scheduled search will turn off.`,
       [
         { text: 'Cancel', style: 'cancel' },
         { text: 'Replace', style: 'destructive', onPress: () => {
@@ -201,7 +201,7 @@ function BackupSettings({ session }: { session: Session }) {
   return (
     <Panel>
       <Text accessibilityRole="header" style={styles.title}>Encrypted backups</Text>
-      <Text style={styles.body}>Save a password-protected file to Google Drive, Files or another app you choose. The file includes opportunities, job conditions and your master CV and career record. API keys and your app PIN stay on this phone.</Text>
+      <Text style={styles.body}>Save a password-protected file to Google Drive, Files or another app you choose. The file includes opportunities, application packets, confirmed submissions, job conditions and your career record. API keys, your PIN and your search schedule stay on this phone.</Text>
       {!mode ? (
         <View style={styles.row}>
           <Button label="Export backup" tone="secondary" onPress={() => changeMode('export')} />

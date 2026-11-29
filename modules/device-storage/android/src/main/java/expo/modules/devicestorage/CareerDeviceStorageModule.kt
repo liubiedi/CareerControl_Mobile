@@ -42,7 +42,8 @@ class CareerDeviceStorageModule : Module() {
     AsyncFunction("clear") {
       val directory = directory()
       AtomicFile(File(directory, "profile")).delete()
-      for (name in listOf("career.db", "career.db-journal", "career.db-wal", "career.db-shm")) {
+      for (name in listOf("career.db", "career.db-journal", "career.db-wal", "career.db-shm",
+        "career-search.db", "career-search.db-journal", "career-search.db-wal", "career-search.db-shm")) {
         val file = File(directory, name)
         check(!file.exists() || file.delete())
       }
