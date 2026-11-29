@@ -58,13 +58,30 @@ You can add and edit opportunities offline. Filling fields from a job link requi
 4. Tap a saved role to update it. The stages are **Saved**, **Applied**, **Interview**, **Offer**, and **Closed**. Tap **Save opportunity** after changing the stage or notes.
 5. Use **Search opportunities** to find saved roles by title or company.
 
-## 7. Use the AI adviser
+## 7. Schedule job recommendations
+
+1. In **Job search**, save your job conditions and approve your master CV. Scroll to **Scheduled search**.
+2. Choose **Weekly** or **Twice a week**, select that many weekdays, and enter the hour in your local time. For example, enter `9` for 9:00 a.m.
+3. Select **OpenAI** or **DeepSeek**. For DeepSeek, add a Tavily key in **Settings**. Enable **Match notifications** if you want a phone alert and grant notification permission when prompted.
+4. Tap **Save search schedule**. The phone uses the selected APIs to find matches and provider charges may apply. The encrypted schedule stores your search criteria, career highlights and the credentials needed to run, so searches can run while Career Control is locked.
+5. Review **Scheduled recommendations** under the schedule. The phone may run a search after the chosen hour. Open **Job search** to catch up when a run is due. Tap **Turn off scheduled search** to stop.
+
+## 8. Prepare and submit an application
+
+1. Save a matched job or add an opportunity using the employer’s HTTPS job link. Open the saved role under **Opportunities** and tap **Prepare application**.
+2. Edit the CV and optional cover letter yourself, or choose OpenAI or DeepSeek and tap **Generate tailored draft**. Review every claim and the application link.
+3. Tap **Save draft**, then **Approve this CV, letter and link**. If you update the materials or job link, save and approve the new version.
+4. For a web form, tap **Share CV PDF** and **Share cover letter PDF** to save files to Files or Drive. Tap **Open job page to apply**, check the employer and attach the files. For an employer that accepts email, enter the address from the posting, tap **Open email draft**, review the attachments and send from your mail app.
+5. To use an agent, tap **Share packet for form assistance**. You can save the approved packet to Files and attach it in Muse or a compatible agent. Sharing gives that service a copy of your CV and cover letter. Ask it to prepare the form and pause. Review the answers and destination before approving submission in the agent. [Meta Muse](https://ai.meta.com/muse/)
+6. Once you have an employer confirmation, receipt, or sent email reference, return to the role. Enter it and tap **Record confirmed submission**. Career Control stores the reference and moves a saved role to **Applied**.
+
+## 9. Use the AI adviser
 
 1. Open **AI adviser**, or open a saved opportunity and tap **Ask AI about this role**. The shortcut starts a question using the title and company.
 2. Select a configured AI provider and edit your **Question**. For example, ask what to check about on-call duties during an interview.
 3. Tap **Send to OpenAI** or **Send to DeepSeek**. The answer appears in the adviser. Copy any details you want to keep into an opportunity’s **Notes**.
 
-## 8. Lock your app and back up your data
+## 10. Lock your app and back up your data
 
 Tap **Lock app** when you’re done. The app also locks after 30 seconds in the background. To set up biometrics, open **Settings**, tap **Enable biometric unlock**, and follow the phone’s prompts. Keep your PIN for fallback.
 
@@ -73,14 +90,14 @@ Tap **Lock app** when you’re done. The app also locks after 30 seconds in the 
 1. Open **Settings**, scroll to **Encrypted backups**, and tap **Export backup**.
 2. Enter and confirm a separate backup passphrase of at least 12 characters.
 3. Tap **Create encrypted file**. Use the share sheet to save the `.ccbackup` file to Files, Google Drive, or another available destination.
-4. Keep the passphrase separately. The backup includes your opportunities, conditions, master CV and career record. Your API keys, PIN and biometric settings stay on your phone.
+4. Keep the passphrase separately. The backup includes your opportunities, application packets, confirmed submissions, conditions, master CV and career record. Your search schedule, API keys, PIN and biometric settings stay on your phone.
 
 ### Restore a backup
 
 1. Unlock your workspace. On a new installation, create a workspace first.
 2. Open **Settings** and tap **Restore backup**, then **Choose backup file**.
 3. Select the `.ccbackup` file, enter its passphrase, and tap **Check backup**.
-4. Confirm **Replace** only if you want the backup to replace the current opportunities and career setup. Add your provider keys again if you moved to a new installation.
+4. Confirm **Replace** only if you want the backup to replace the current opportunities and career setup. Restoring turns off your schedule. To resume recommendations, set up the schedule again in **Job search**. Add your provider keys again if you moved to a new installation.
 
 ## Troubleshooting
 

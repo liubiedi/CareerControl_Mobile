@@ -1,12 +1,14 @@
 import { fetch } from 'expo/fetch';
 import { getDocumentAsync } from 'expo-document-picker';
 import { File } from 'expo-file-system';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Linking, Text, View } from 'react-native';
 import { providers, type Provider } from './ai';
-import { generateMasterCv, searchMatchedJobs, searchWithTavily, type CvInput } from './career-ai';
+import { careerContext, generateMasterCv, runJobSearch, type CvInput } from './career-ai';
+import ScheduledSearch from './ScheduledSearch';
 import type { Workspace } from './database';
-import { Button, ErrorNote, Field, Panel, messageFrom, styles } from './ui';
+import { Button, ErrorNote, Field, Panel, styles } from './ui';
+import { useCareerAction } from './use-career-action';
 import type { Vault } from './vault';
 import {
   jobConditions, masterProfile, type CareerWorkflow, type JobConditions, type JobMatch, type MasterProfile,
@@ -65,6 +67,29 @@ export default function CareerSearch({ workspace, vault, openSettings, scrollToT
   }
 
   const { conditions, master } = career;
+
+  function renderMatch(match: JobMatch, section: string) {
+    return (
+      <Panel key={section + ':' + match.url}>
+        <Text style={styles.small}>{[match.company, match.location].filter(Boolean).join(' · ')}</Text>
+        <Text style={styles.subtitle}>{match.title}</Text>
+        <Text style={styles.body}>{match.fit}</Text>
+        {match.gaps.length > 0 && <>
+          <Text style={styles.label}>Conditions to verify</Text>
+          {match.gaps.map((gap, index) => <Text key={index} style={styles.small}>• {gap}</Text>)}
+        </>}
+        <Button label="Open job posting" tone="secondary" onPress={() => {
+          void run(async () => { await Linking.openURL(match.url); });
+        }} disabled={busy} />
+        <Button label={saved[match.url] ?? 'Save to opportunities'} disabled={busy || Boolean(saved[match.url])}
+          onPress={() => run(async signal => {
+            const inserted = await workspace.saveMatch(match);
+            if (!signal.aborted) setSaved(current => ({ ...current, [match.url]: inserted ? 'Saved' : 'Already saved' }));
+          })} />
+      </Panel>
+    );
+  }
+
   return (
     <>
       <View style={styles.hero}>
@@ -97,10 +122,10 @@ export default function CareerSearch({ workspace, vault, openSettings, scrollToT
         <Button label={busy ? 'Working…' : 'Search matched jobs'} disabled={busy} onPress={() => run(async signal => {
           const [model, search] = await Promise.all([vault.credential(searchModel), vault.credential('tavily')]);
           if (!model) throw new Error(`Add your ${providers[searchModel].name} API key in Settings to rank job matches.`);
-          if (!search && searchModel === 'deepseek') throw new Error('Add a Tavily API key in Settings to search with DeepSeek.');
-          const found = search
-            ? await searchWithTavily(searchModel, model, search.key, conditions, master, fetch, signal)
-            : await searchMatchedJobs(model, conditions, master, fetch, signal);
+          if (signal.aborted) return;
+          const found = await runJobSearch({
+            provider: searchModel, model, searchKey: search?.key ?? null, conditions, profile: careerContext(master),
+          }, fetch, signal);
           if (!signal.aborted) setMatches(found);
         })} />
         <ErrorNote message={error} />
@@ -110,25 +135,8 @@ export default function CareerSearch({ workspace, vault, openSettings, scrollToT
         <Text style={styles.subtitle}>No sourced matches found</Text>
         <Text style={styles.body}>Try widening your role or location preferences and search again.</Text>
       </Panel>}
-      {matches?.map(match => (
-        <Panel key={match.url}>
-          <Text style={styles.small}>{[match.company, match.location].filter(Boolean).join(' · ')}</Text>
-          <Text style={styles.subtitle}>{match.title}</Text>
-          <Text style={styles.body}>{match.fit}</Text>
-          {match.gaps.length > 0 && <>
-            <Text style={styles.label}>Conditions to verify</Text>
-            {match.gaps.map((gap, index) => <Text key={index} style={styles.small}>• {gap}</Text>)}
-          </>}
-          <Button label="Open job posting" tone="secondary" onPress={() => {
-            void run(async () => { await Linking.openURL(match.url); });
-          }} disabled={busy} />
-          <Button label={saved[match.url] ?? 'Save to opportunities'} disabled={busy || Boolean(saved[match.url])}
-            onPress={() => run(async signal => {
-              const inserted = await workspace.saveMatch(match);
-              if (!signal.aborted) setSaved(current => ({ ...current, [match.url]: inserted ? 'Saved' : 'Already saved' }));
-            })} />
-        </Panel>
-      ))}
+      {matches?.map(match => renderMatch(match, 'manual'))}
+      <ScheduledSearch vault={vault} conditions={conditions} master={master} renderMatch={renderMatch} openSettings={openSettings} />
     </>
   );
 }
@@ -368,34 +376,4 @@ function ProfileFields({ draft, update, editable }: {
       </Panel>;
     })}
   </>;
-}
-
-function useCareerAction() {
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState('');
-  const current = useRef<AbortController>(null);
-
-  useEffect(() => () => {
-    const request = current.current;
-    current.current = null;
-    request?.abort();
-  }, []);
-
-  const run = useCallback(async (action: (signal: AbortSignal) => Promise<void>) => {
-    if (current.current) return;
-    const request = new AbortController();
-    current.current = request;
-    const timer = setTimeout(() => request.abort(), 120000);
-    setBusy(true);
-    setError('');
-    try { await action(request.signal); }
-    catch (error) {
-      if (current.current === request) setError(request.signal.aborted ? 'The request timed out. Try again.' : messageFrom(error));
-    } finally {
-      clearTimeout(timer);
-      if (current.current === request) { current.current = null; setBusy(false); }
-    }
-  }, []);
-
-  return { run, busy, error };
 }

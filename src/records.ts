@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { applicationPacket } from './application.ts';
 import { careerWorkflow } from './workflow.ts';
 
 export const stages = ['saved', 'applied', 'interview', 'offer', 'closed'] as const;
@@ -48,9 +49,13 @@ export const backupSchema = z.object({
   criteria: searchCriteria,
   opportunities: z.array(opportunityRecord),
   career: careerWorkflow.optional(),
+  applications: z.record(z.uuid(), applicationPacket).optional(),
 }).strict().refine(value =>
   new Set(value.opportunities.map(record => record.id)).size === value.opportunities.length,
   'The backup contains duplicate opportunity IDs.',
-);
+).refine(value => {
+  const ids = new Set(value.opportunities.map(row => row.id));
+  return Object.keys(value.applications ?? {}).every(id => ids.has(id));
+}, 'The backup contains an application without its opportunity.');
 
 export type Backup = z.infer<typeof backupSchema>;

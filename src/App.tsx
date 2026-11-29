@@ -128,7 +128,7 @@ function CareerControl() {
     if (!vault) return;
     Alert.alert(
       'Erase this installation?',
-      'This removes all opportunities, job conditions, your master CV, PIN and API keys from this phone. Backups you exported are kept.',
+      'This removes your opportunities, application materials, job conditions, master CV, search schedule, PIN and API keys from this phone. Backups you exported are kept.',
       [
         { text: 'Cancel', style: 'cancel' },
         { text: 'Erase workspace', style: 'destructive', onPress: () => {
@@ -220,6 +220,7 @@ function Unlocked({ vault, session, lock, reset, biometrics, refreshBiometrics }
   const [tab, setTab] = useState<(typeof tabs)[number]>('Job search');
   const [prompt, setPrompt] = useState('');
   const scroll = useRef<ComponentRef<typeof ScrollView>>(null);
+  const scrollToTop = () => scroll.current?.scrollTo({ y: 0, animated: false });
 
   return (
     <>
@@ -227,10 +228,10 @@ function Unlocked({ vault, session, lock, reset, biometrics, refreshBiometrics }
       <ScrollView ref={scroll} key={tab} automaticallyAdjustKeyboardInsets style={local.app} contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
         {tab === 'Job search' && (
           <CareerSearch workspace={session.workspace} vault={vault} openSettings={() => setTab('Settings')}
-            scrollToTop={() => scroll.current?.scrollTo({ y: 0, animated: false })} />
+            scrollToTop={scrollToTop} />
         )}
         {tab === 'Opportunities' && (
-          <Opportunities workspace={session.workspace} ask={opportunity => {
+          <Opportunities vault={vault} workspace={session.workspace} scrollToTop={scrollToTop} ask={opportunity => {
             setPrompt(`What questions should I ask the hiring manager about the ${opportunity.title} role at ${opportunity.company}?`);
             setTab('AI adviser');
           }} />

@@ -29,7 +29,8 @@ public class CareerDeviceStorageModule: Module {
 
     AsyncFunction("clear") {
       let directory = try self.directory()
-      for name in ["profile", "career.db", "career.db-journal", "career.db-wal", "career.db-shm"] {
+      for name in ["profile", "career.db", "career.db-journal", "career.db-wal", "career.db-shm",
+        "career-search.db", "career-search.db-journal", "career-search.db-wal", "career-search.db-shm"] {
         let file = directory.appendingPathComponent(name)
         if self.manager.fileExists(atPath: file.path) { try self.manager.removeItem(at: file) }
       }
