@@ -4,7 +4,7 @@ import { File } from 'expo-file-system';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Linking, Text, View } from 'react-native';
 import { providers, type Provider } from './ai';
-import { generateMasterCv, searchMatchedJobs, type CvInput } from './career-ai';
+import { generateMasterCv, searchMatchedJobs, searchWithTavily, type CvInput } from './career-ai';
 import type { Workspace } from './database';
 import { Button, ErrorNote, Field, Panel, messageFrom, styles } from './ui';
 import type { Vault } from './vault';
@@ -22,6 +22,7 @@ export default function CareerSearch({ workspace, vault, openSettings, scrollToT
   const [legacyNotes, setLegacyNotes] = useState('');
   const [editing, setEditing] = useState<'conditions' | 'master'>();
   const [matches, setMatches] = useState<JobMatch[]>();
+  const [searchModel, setSearchModel] = useState<Provider>('openai');
   const [saved, setSaved] = useState<Record<string, string>>({});
   const [reload, setReload] = useState(0);
   const { run, busy, error } = useCareerAction();
@@ -79,15 +80,31 @@ export default function CareerSearch({ workspace, vault, openSettings, scrollToT
         </View>
       </Panel>
       <Panel>
-        <Text style={styles.body}>Search sends your job conditions, skills and experience highlights to OpenAI. OpenAI web search requires your API key and may incur usage charges.</Text>
+        <Text style={styles.label}>AI model for matching</Text>
+        <View style={styles.row}>
+          {(['openai', 'deepseek'] as const).map(provider => (
+            <Button key={provider} label={providers[provider].name} disabled={busy}
+              tone={searchModel === provider ? 'primary' : 'secondary'} onPress={() => {
+                setSearchModel(provider);
+                setMatches(undefined);
+              }} />
+          ))}
+        </View>
+        <Text style={styles.body}>Your selected AI uses your job conditions and career highlights to rank listings. With a Tavily key, search sends Tavily the target roles and locations.</Text>
+        <Text style={styles.small}>{searchModel === 'openai'
+          ? 'OpenAI uses its built-in web search when you have no Tavily key. Search may incur provider charges.'
+          : 'DeepSeek live job search requires a Tavily API key. Search may incur provider charges.'}</Text>
         <Button label={busy ? 'Working…' : 'Search matched jobs'} disabled={busy} onPress={() => run(async signal => {
-          const key = await vault.credential('openai');
-          if (!key) throw new Error('Add an OpenAI API key in Settings to search live vacancies.');
-          const found = await searchMatchedJobs(key, conditions, master, fetch, signal);
+          const [model, search] = await Promise.all([vault.credential(searchModel), vault.credential('tavily')]);
+          if (!model) throw new Error(`Add your ${providers[searchModel].name} API key in Settings to rank job matches.`);
+          if (!search && searchModel === 'deepseek') throw new Error('Add a Tavily API key in Settings to search with DeepSeek.');
+          const found = search
+            ? await searchWithTavily(searchModel, model, search.key, conditions, master, fetch, signal)
+            : await searchMatchedJobs(model, conditions, master, fetch, signal);
           if (!signal.aborted) setMatches(found);
         })} />
         <ErrorNote message={error} />
-        {error.startsWith('Add an OpenAI API key') && <Button label="Open AI settings" tone="secondary" disabled={busy} onPress={openSettings} />}
+        {error.startsWith('Add ') && <Button label="Open AI settings" tone="secondary" disabled={busy} onPress={openSettings} />}
       </Panel>
       {matches?.length === 0 && <Panel>
         <Text style={styles.subtitle}>No sourced matches found</Text>

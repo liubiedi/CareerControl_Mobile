@@ -9,9 +9,9 @@ In **Add opportunity**, paste a public job URL and choose **Fill from job link**
 1. In **Job search**, save your target roles and work locations. Add any limits on hours, travel, compensation or working arrangements.
 2. Choose a PDF, DOCX or TXT CV, or paste the text. Tapping **Send CV and generate master CV** sends that source directly to the selected provider using your API key. OpenAI supports PDF and DOCX. Text works with OpenAI or DeepSeek.
 3. Check the generated master CV, expertise, experience and open questions. Edit the record and approve it to save it in the encrypted on-device database.
-4. Tap **Search matched jobs** to run OpenAI web search with your job conditions, skills and experience highlights. Open the sourced listings and save selected matches to Opportunities.
+4. In **Job search**, select OpenAI or DeepSeek and tap **Search matched jobs**. Open the sourced listings and save selected matches to Opportunities.
 
-A live search requires an OpenAI API key with access to web search and may incur provider charges. The master CV and original source file are excluded from the job-search request. Existing saved opportunities remain available during setup.
+Add a [Tavily key](https://app.tavily.com/) in **Settings** to use the same web search with both models. Tavily receives your target roles and locations. The selected model receives the listings, job conditions, skills and experience highlights for ranking. OpenAI can use its built-in web search when a Tavily key is absent. Provider charges may apply. The master CV and original file are excluded from job-search requests. Existing saved opportunities remain available during setup.
 
 ## Storage and access
 

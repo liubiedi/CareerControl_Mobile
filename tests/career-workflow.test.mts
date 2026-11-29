@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { generateMasterCv, searchMatchedJobs } from '../src/career-ai.ts';
+import { generateMasterCv, searchMatchedJobs, searchWithTavily } from '../src/career-ai.ts';
 import { backupSchema } from '../src/records.ts';
 import { jobConditions, listingKey, type MasterProfile } from '../src/workflow.ts';
 
@@ -62,7 +62,7 @@ test('live search sends conditions and relevant experience and filters unsourced
       responseItem({ matches: [match, { ...match, url: 'https://employer.example/jobs?posting=456' }, match] }),
     ] });
   }, signal);
-  assert.deepEqual(results, [match]);
+  assert.deepEqual(results, [{ ...match, url: primaryUrl + '&utm_source=search' }]);
   assert.notEqual(listingKey(primaryUrl), listingKey('https://employer.example/jobs?posting=456'));
 });
 
@@ -77,4 +77,57 @@ test('protected backups include career setup and continue accepting old backups'
   assert.deepEqual(backupSchema.parse(oldBackup), oldBackup);
   const backup = { ...oldBackup, career: { conditions, master: profile } };
   assert.deepEqual(backupSchema.parse(backup), backup);
+});
+
+
+test('Tavily searches for both models while receiving only role and location', async () => {
+  const source = { url: primaryUrl, title: 'Delivery lead opening', content: 'Lead the rollout in Singapore.' };
+  const other = { ...match, url: 'https://employer.example/jobs?posting=456' };
+  for (const provider of ['openai', 'deepseek'] as const) {
+    let calls = 0;
+    const matches = await searchWithTavily(provider, key, 'fixture-search-key', conditions, profile, async (url, request) => {
+      const headers = new Headers(request.headers);
+      const body = JSON.parse(request.body as string);
+      assert.equal(request.signal, signal);
+      if (++calls === 1) {
+        assert.equal(url, 'https://api.tavily.com/search');
+        assert.equal(headers.get('authorization'), 'Bearer fixture-search-key');
+        assert.equal(body.query, 'Delivery lead Singapore job vacancies careers');
+        assert.equal(body.include_raw_content, false);
+        assert.doesNotMatch(request.body as string, /candidate@example\.com|Led a rollout|150000/);
+        return Response.json({ results: [source, { ...source, url: primaryUrl + '&utm_source=tracker' }] });
+      }
+      assert.equal(url, `https://api.${provider}.com/${provider === 'openai' ? 'v1/' : ''}chat/completions`);
+      assert.equal(headers.get('authorization'), 'Bearer fixture-key');
+      const context = JSON.parse(body.messages[1].content);
+      assert.deepEqual(context.conditions, conditions);
+      assert.deepEqual(context.listings, [{ url: source.url, title: source.title, excerpt: source.content }]);
+      assert.deepEqual(context.career.experience, [{ role: 'Delivery lead', highlights: ['Led a rollout.'] }]);
+      assert.doesNotMatch(request.body as string, /candidate@example\.com|fixture-search-key/);
+      return Response.json({ choices: [{ message: { content: JSON.stringify({
+        matches: [{ ...match, url: primaryUrl + '&utm_source=llm' }, other, match],
+      }) } }] });
+    }, signal);
+    assert.equal(calls, 2);
+    assert.deepEqual(matches, [match]);
+  }
+});
+
+test('an empty Tavily result skips model ranking', async () => {
+  let calls = 0;
+  const result = await searchWithTavily('deepseek', key, 'fixture-search-key', conditions, profile, async () => {
+    calls++;
+    return Response.json({ results: [{ title: 'Invalid link', url: 'http://example.org/job' }] });
+  }, signal);
+  assert.deepEqual(result, []);
+  assert.equal(calls, 1);
+});
+
+test('Tavily key errors are reported without model calls', async () => {
+  let calls = 0;
+  await assert.rejects(() => searchWithTavily('deepseek', key, 'fixture-search-key', conditions, profile, async () => {
+    calls++;
+    return new Response(null, { status: 401 });
+  }, signal), /Tavily rejected the API key/);
+  assert.equal(calls, 1);
 });
