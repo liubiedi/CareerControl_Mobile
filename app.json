@@ -15,6 +15,11 @@
     "plugins": [
       "expo-background-task",
       "expo-notifications",
+      ["expo-build-properties", {
+        "android": {
+          "extraProguardRules": "# Preserve WorkManager constructors used by reflection. See expo/expo#52173.\n-keep class * extends androidx.room.RoomDatabase { <init>(); }\n-keep class * extends androidx.work.InputMerger { <init>(); }"
+        }
+      }],
       ["expo-sqlite", { "useSQLCipher": true }],
       ["expo-secure-store", {
         "configureAndroidBackup": true,
