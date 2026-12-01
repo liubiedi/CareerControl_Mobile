@@ -8,9 +8,10 @@ import CareerSearch from './CareerSearch';
 import Opportunities from './Opportunities';
 import Settings from './Settings';
 import { Button, ErrorNote, Field, Panel, colors, messageFrom, styles } from './ui';
-import { Vault, type Session } from './vault';
+import { Vault, type Session, type SetupStep } from './vault';
 
 const backgroundLimit = 30_000;
+const slowSetupDelay = 15_000;
 type VaultStatus = Awaited<ReturnType<Vault['status']>>;
 
 export default function App() {
@@ -36,6 +37,8 @@ function CareerControl() {
   const [confirmPin, setConfirmPin] = useState('');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+  const [setupStep, setSetupStep] = useState<SetupStep>();
+  const [slowSetup, setSlowSetup] = useState(false);
   const inFlight = useRef(false);
 
   const loadVault = useCallback(async () => {
@@ -49,6 +52,12 @@ function CareerControl() {
     }
   }, []);
   useEffect(() => { void loadVault(); }, [loadVault]);
+
+  useEffect(() => {
+    if (!setupStep) return;
+    const timer = setTimeout(() => setSlowSetup(true), slowSetupDelay);
+    return () => clearTimeout(timer);
+  }, [setupStep]);
 
   const lock = useCallback(() => {
     const opened = currentSession.current;
@@ -95,6 +104,8 @@ function CareerControl() {
     try { await task(); } catch (error) { setError(messageFrom(error)); }
     finally {
       inFlight.current = false;
+      setSetupStep(undefined);
+      setSlowSetup(false);
       setBusy(false);
     }
   }
@@ -103,12 +114,13 @@ function CareerControl() {
     if (!vault || !status) return;
     await perform(async () => {
       await closing.current;
-      if (status.state === 'new' && pin !== confirmPin) throw new Error('The PINs do not match.');
-      const opened = status.state === 'new'
-        ? await vault.setup(pin)
+      const creating = status.state === 'new';
+      if (creating && pin !== confirmPin) throw new Error('The PINs do not match.');
+      const opened = creating
+        ? await vault.setup(pin, step => { setSlowSetup(false); setSetupStep(step); })
         : method === 'pin' ? await vault.unlock(pin) : await vault.unlockWithBiometrics();
       try {
-        setStatus(await vault.status());
+        setStatus(creating ? { state: 'locked', biometrics: false } : await vault.status());
         if (appState.current === 'background') {
           await opened.workspace.close();
           return;
@@ -183,13 +195,18 @@ function CareerControl() {
                           <Field label="Confirm PIN" value={confirmPin} onChangeText={setConfirmPin}
                             secureTextEntry keyboardType="number-pad" autoComplete="off" maxLength={12} editable={!busy} />
                         )}
-                        <Button label={busy ? 'Working…' : status.state === 'new' ? 'Create workspace' : 'Unlock'}
+                        <Button label={busy ? setupStep ?? 'Working…' : status.state === 'new' ? 'Create workspace' : 'Unlock'}
                           disabled={busy || pin.length < 6} onPress={() => unlock('pin')} />
                         {status.biometrics && (
                           <Button label="Unlock with biometrics" tone="secondary" disabled={busy}
                             onPress={() => unlock('biometrics')} />
                         )}
                       </>
+                    )}
+                    {slowSetup && setupStep && (
+                      <Text accessibilityRole="status" style={styles.small}>
+                        {setupStep} is taking longer than expected. If it stays on this step, close and reopen Career Control.
+                      </Text>
                     )}
                     <ErrorNote message={error} />
                     {status.state !== 'new' && (

@@ -40,6 +40,7 @@ type VaultRecord = {
   biometrics: boolean;
 };
 export type Session = { workspace: Workspace; key: string };
+export type SetupStep = 'Preparing device storage' | 'Protecting your PIN' | 'Creating the encrypted database' | 'Saving your workspace';
 
 export class Vault {
   static async load() {
@@ -56,16 +57,20 @@ export class Vault {
       : { state: 'unavailable', biometrics: false } as const;
   }
 
-  async setup(pin: string) {
+  async setup(pin: string, onStep: (step: SetupStep) => void) {
+    onStep('Preparing device storage');
     if (await native.getProfile()) throw new Error('This installation already has a profile.');
     if (!/^\d{6,12}$/.test(pin)) throw new Error('Choose a PIN with 6 to 12 digits.');
-    await this.reset();
+    await this.clearLocalWorkspace();
 
+    onStep('Protecting your PIN');
     const [key, salt, pepper] = await Promise.all([randomHex(32), randomHex(32), randomHex(32)]);
     const id = randomUUID();
     const encrypted = await seal(pin + pepper, salt, hexToBytes(key), true);
+    onStep('Creating the encrypted database');
     const workspace = await openWorkspace(this.directory, key);
     try {
+      onStep('Saving your workspace');
       await this.write({ id, salt, pepper, encrypted, attempts: 0, retryAfter: 0, biometrics: false });
       await native.saveProfile(id);
       return { workspace, key };
@@ -131,17 +136,21 @@ export class Vault {
   }
 
   async reset() {
-    // An iOS Keychain item can survive an uninstall. Remove leftover slots
-    // before this installation sets a new identity.
     await updateSchedule(async () => {
       await deleteSchedule().catch(() => {});
-      await eraseScheduleKey();
-      await native.clear();
-      await SecureStore.deleteItemAsync(vaultSlot, secretOptions);
-      await SecureStore.deleteItemAsync(biometricSlot, biometricOptions);
-      for (const provider of credentialIds) await this.writeCredential(provider, null);
+      await this.clearLocalWorkspace();
     });
     await unregisterScheduledSearch().catch(() => {});
+  }
+
+  private async clearLocalWorkspace() {
+    // Keychain entries can survive an iOS uninstall. Clear them locally even
+    // when starting a fresh profile, without waiting for the OS scheduler.
+    await eraseScheduleKey();
+    await native.clear();
+    await SecureStore.deleteItemAsync(vaultSlot, secretOptions);
+    await SecureStore.deleteItemAsync(biometricSlot, biometricOptions);
+    for (const provider of credentialIds) await this.writeCredential(provider, null);
   }
 
   private async writeCredential(id: CredentialId, credential: ProviderCredential | null) {
