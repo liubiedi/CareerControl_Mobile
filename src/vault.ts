@@ -39,8 +39,10 @@ type VaultRecord = {
   retryAfter: number;
   biometrics: boolean;
 };
-export type Session = { workspace: Workspace; key: string };
-export type SetupStep = 'Preparing device storage' | 'Protecting your PIN' | 'Creating the encrypted database' | 'Saving your workspace';
+export type Session = { workspace: Workspace; key: string; biometrics: boolean };
+export type VaultStep = 'Preparing device storage' | 'Protecting your PIN' | 'Creating the encrypted database'
+  | 'Saving your workspace' | 'Reading your saved workspace' | 'Checking your PIN'
+  | 'Waiting for biometrics' | 'Saving unlock status' | 'Opening the encrypted database';
 
 export class Vault {
   static async load() {
@@ -57,7 +59,7 @@ export class Vault {
       : { state: 'unavailable', biometrics: false } as const;
   }
 
-  async setup(pin: string, onStep: (step: SetupStep) => void) {
+  async setup(pin: string, onStep: (step: VaultStep) => void): Promise<Session> {
     onStep('Preparing device storage');
     if (await native.getProfile()) throw new Error('This installation already has a profile.');
     if (!/^\d{6,12}$/.test(pin)) throw new Error('Choose a PIN with 6 to 12 digits.');
@@ -73,15 +75,16 @@ export class Vault {
       onStep('Saving your workspace');
       await this.write({ id, salt, pepper, encrypted, attempts: 0, retryAfter: 0, biometrics: false });
       await native.saveProfile(id);
-      return { workspace, key };
+      return { workspace, key, biometrics: false };
     } catch (error) {
       await workspace.close();
       throw error;
     }
   }
 
-  async unlock(pin: string): Promise<Session> {
+  async unlock(pin: string, onStep: (step: VaultStep) => void): Promise<Session> {
     if (!/^\d{6,12}$/.test(pin)) throw new Error('Enter your 6 to 12 digit PIN.');
+    onStep('Reading your saved workspace');
     const record = await this.requireRecord();
     const remaining = Math.ceil((record.retryAfter - Date.now()) / 1000);
     if (remaining > 0) throw new Error(`Try again in ${remaining} seconds.`);
@@ -89,7 +92,9 @@ export class Vault {
     // Count the attempt before deriving the key so closing the app cannot skip it.
     const attempts = Math.min(record.attempts + 1, 15);
     const delay = attempts >= 5 ? Math.min(300, 2 ** (attempts - 4) * 5) : 0;
+    onStep('Saving unlock status');
     await this.write({ ...record, attempts, retryAfter: Date.now() + delay * 1000 });
+    onStep('Checking your PIN');
     let bytes: Uint8Array;
     try {
       bytes = await unseal(pin + record.pepper, record.salt, record.encrypted, true);
@@ -98,16 +103,18 @@ export class Vault {
     }
     const key = bytesToHex(bytes);
     bytes.fill(0);
-    return this.open(record, key);
+    return this.open(record, key, onStep);
   }
 
-  async unlockWithBiometrics(): Promise<Session> {
+  async unlockWithBiometrics(onStep: (step: VaultStep) => void): Promise<Session> {
+    onStep('Reading your saved workspace');
     const record = await this.requireRecord();
     if (!record.biometrics) throw new Error('Biometric unlock is off.');
+    onStep('Waiting for biometrics');
     const raw = await SecureStore.getItemAsync(biometricSlot, biometricOptions);
     const key = raw?.startsWith(record.id + ':') ? raw.slice(record.id.length + 1) : '';
     if (!key) throw new Error('Biometrics are unavailable. Unlock with your PIN.');
-    return this.open(record, key);
+    return this.open(record, key, onStep);
   }
 
   async setBiometrics(enabled: boolean, session: Session) {
@@ -159,10 +166,12 @@ export class Vault {
     else await SecureStore.deleteItemAsync(slot, secretOptions);
   }
 
-  private async open(record: VaultRecord, key: string) {
+  private async open(record: VaultRecord, key: string, onStep: (step: VaultStep) => void) {
+    onStep('Saving unlock status');
     if (!await native.databaseExists()) throw new Error('The workspace database is unavailable.');
     await this.write({ ...record, attempts: 0, retryAfter: 0 });
-    return { workspace: await openWorkspace(this.directory, key), key };
+    onStep('Opening the encrypted database');
+    return { workspace: await openWorkspace(this.directory, key), key, biometrics: record.biometrics };
   }
 
   private async read(): Promise<VaultRecord | null> {

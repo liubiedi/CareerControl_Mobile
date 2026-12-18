@@ -8,11 +8,12 @@ import CareerSearch from './CareerSearch';
 import Opportunities from './Opportunities';
 import Settings from './Settings';
 import { Button, ErrorNote, Field, Panel, colors, messageFrom, styles } from './ui';
-import { Vault, type Session, type SetupStep } from './vault';
+import { Vault, type Session, type VaultStep } from './vault';
 
 const backgroundLimit = 30_000;
-const slowSetupDelay = 15_000;
+const slowVaultStepDelay = 15_000;
 type VaultStatus = Awaited<ReturnType<Vault['status']>>;
+type UnlockStep = VaultStep | 'Closing the previous session';
 
 export default function App() {
   return (
@@ -37,8 +38,8 @@ function CareerControl() {
   const [confirmPin, setConfirmPin] = useState('');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
-  const [setupStep, setSetupStep] = useState<SetupStep>();
-  const [slowSetup, setSlowSetup] = useState(false);
+  const [unlockStep, setUnlockStep] = useState<UnlockStep>();
+  const [slowVaultStep, setSlowVaultStep] = useState(false);
   const inFlight = useRef(false);
 
   const loadVault = useCallback(async () => {
@@ -54,10 +55,10 @@ function CareerControl() {
   useEffect(() => { void loadVault(); }, [loadVault]);
 
   useEffect(() => {
-    if (!setupStep) return;
-    const timer = setTimeout(() => setSlowSetup(true), slowSetupDelay);
+    if (!unlockStep) return;
+    const timer = setTimeout(() => setSlowVaultStep(true), slowVaultStepDelay);
     return () => clearTimeout(timer);
-  }, [setupStep]);
+  }, [unlockStep]);
 
   const lock = useCallback(() => {
     const opened = currentSession.current;
@@ -104,8 +105,8 @@ function CareerControl() {
     try { await task(); } catch (error) { setError(messageFrom(error)); }
     finally {
       inFlight.current = false;
-      setSetupStep(undefined);
-      setSlowSetup(false);
+      setUnlockStep(undefined);
+      setSlowVaultStep(false);
       setBusy(false);
     }
   }
@@ -113,15 +114,21 @@ function CareerControl() {
   async function unlock(method: 'pin' | 'biometrics') {
     if (!vault || !status) return;
     await perform(async () => {
+      const onStep = (step: UnlockStep) => {
+        setSlowVaultStep(false);
+        setUnlockStep(step);
+      };
+      onStep('Closing the previous session');
       await closing.current;
       const creating = status.state === 'new';
       if (creating && pin !== confirmPin) throw new Error('The PINs do not match.');
       const opened = creating
-        ? await vault.setup(pin, step => { setSlowSetup(false); setSetupStep(step); })
-        : method === 'pin' ? await vault.unlock(pin) : await vault.unlockWithBiometrics();
+        ? await vault.setup(pin, onStep)
+        : method === 'pin' ? await vault.unlock(pin, onStep) : await vault.unlockWithBiometrics(onStep);
       try {
-        setStatus(creating ? { state: 'locked', biometrics: false } : await vault.status());
+        setStatus({ state: 'locked', biometrics: opened.biometrics });
         if (appState.current === 'background') {
+          onStep('Closing the previous session');
           await opened.workspace.close();
           return;
         }
@@ -195,7 +202,7 @@ function CareerControl() {
                           <Field label="Confirm PIN" value={confirmPin} onChangeText={setConfirmPin}
                             secureTextEntry keyboardType="number-pad" autoComplete="off" maxLength={12} editable={!busy} />
                         )}
-                        <Button label={busy ? setupStep ?? 'Working…' : status.state === 'new' ? 'Create workspace' : 'Unlock'}
+                        <Button label={busy ? unlockStep ?? 'Working…' : status.state === 'new' ? 'Create workspace' : 'Unlock'}
                           disabled={busy || pin.length < 6} onPress={() => unlock('pin')} />
                         {status.biometrics && (
                           <Button label="Unlock with biometrics" tone="secondary" disabled={busy}
@@ -203,9 +210,9 @@ function CareerControl() {
                         )}
                       </>
                     )}
-                    {slowSetup && setupStep && (
+                    {slowVaultStep && unlockStep && (
                       <Text accessibilityRole="status" style={styles.small}>
-                        {setupStep} is taking longer than expected. If it stays on this step, close and reopen Career Control.
+                        {unlockStep} is taking longer than expected. If it stays on this step, fully close and reopen Career Control.
                       </Text>
                     )}
                     <ErrorNote message={error} />
